@@ -35,7 +35,9 @@ import { writeAudit } from "./audit";
 import {
   ATTENDANCE_REPORT_DEADLINE_SCHOOL_DAYS,
   FIELD_TRIP_POST_REPORT_DEADLINE_SCHOOL_DAYS,
-  nthSchoolDayAfter,
+  isYearEndDeadline,
+  remainingSchoolDays,
+  reportDeadline,
 } from "./escalation";
 
 /**
@@ -821,7 +823,7 @@ export async function joinAdjacentAbsences(
           )
           .orderBy(asc(schoolDayCalendar.date))
           .limit(ATTENDANCE_REPORT_DEADLINE_SCHOOL_DAYS);
-  const deadlineDate = nthSchoolDayAfter(
+  const deadlineDate = reportDeadline(
     deadlineRows.map((r) => r.date),
     deadlineBase,
     ATTENDANCE_REPORT_DEADLINE_SCHOOL_DAYS,
@@ -1287,6 +1289,8 @@ export type UnsubmittedAttendanceRow = AttendanceStudentRow & {
    */
   endDate: string | null;
   deadlineDate: string | null;
+  /** 마감 수업일째가 학년도를 넘어가 학년말 마지막 수업일로 당긴 마감인가. */
+  deadlineYearEnd: boolean;
   remainingSchoolDays: number | null;
   tier: SubmissionTier;
   /** dedupe·UI 구분용 사건 출처. attendance=출결 신고서, fieldTrip=교외체험 사후보고서. */
@@ -1378,7 +1382,9 @@ export async function listUnsubmittedAttendance(
   // 전부 심각으로 오판정됐다(실측 버그). 기준일=결석일(출결)/종료일(교외체험),
   // 마감=기준일 이후 수업일 5일(출결)/10일(교외체험).
   const deadlineFor = (base: string, days: number) =>
-    nthSchoolDayAfter(sortedSchoolDays, base, days);
+    reportDeadline(sortedSchoolDays, base, days);
+  const yearEndFor = (base: string, days: number, deadline: string | null) =>
+    isYearEndDeadline(sortedSchoolDays, base, days, deadline);
 
   // 제출불가(expired)는 결석계에만 적용 — 결석계는 5수업일을 넘기면 미인정 전환
   // 대상이라 제출이 무의미하지만, 교외체험 사후보고서(마감 10수업일)는 늦어도
@@ -1410,6 +1416,7 @@ export async function listUnsubmittedAttendance(
       ...toStudentRow(r),
       endDate: lastDate !== r.date ? lastDate : null,
       deadlineDate: deadline,
+      deadlineYearEnd: yearEndFor(lastDate, ATTENDANCE_REPORT_DEADLINE_SCHOOL_DAYS, deadline),
       remainingSchoolDays: remaining,
       tier,
       source: "attendance" as const,
@@ -1421,10 +1428,8 @@ export async function listUnsubmittedAttendance(
   const tripMapped: Merged[] = tripRows
     .filter((r) => ids.has(r.studentYearId))
     .map((r) => {
-      const deadline = deadlineFor(
-        r.endDate ?? r.startDate ?? r.tripDate,
-        FIELD_TRIP_POST_REPORT_DEADLINE_SCHOOL_DAYS,
-      );
+      const base = r.endDate ?? r.startDate ?? r.tripDate;
+      const deadline = deadlineFor(base, FIELD_TRIP_POST_REPORT_DEADLINE_SCHOOL_DAYS);
       const { remaining, tier } = tierFor(deadline, "fieldTrip");
       const date = r.startDate ?? r.tripDate;
       const end = r.endDate ?? date;
@@ -1444,6 +1449,7 @@ export async function listUnsubmittedAttendance(
         name: r.name,
         endDate: end !== date ? end : null,
         deadlineDate: deadline,
+        deadlineYearEnd: yearEndFor(base, FIELD_TRIP_POST_REPORT_DEADLINE_SCHOOL_DAYS, deadline),
         remainingSchoolDays: remaining,
         tier,
         source: "fieldTrip" as const,
@@ -1545,16 +1551,3 @@ export async function getAttendanceTally(
   return { rows, schoolDays: schoolDayRows[0]?.n ?? 0, from, to };
 }
 
-/** today(제외) 다음 날부터 deadline(포함)까지 남은 수업일. deadline 지났으면 음수. */
-function remainingSchoolDays(
-  sortedSchoolDays: string[],
-  today: string,
-  deadline: string,
-): number {
-  if (deadline >= today) {
-    // (today, deadline] 구간의 수업일 수.
-    return sortedSchoolDays.filter((d) => d > today && d <= deadline).length;
-  }
-  // 마감 경과: (deadline, today] 구간 수업일 수의 음수.
-  return -sortedSchoolDays.filter((d) => d > deadline && d <= today).length;
-}
