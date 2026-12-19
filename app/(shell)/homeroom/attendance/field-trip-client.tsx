@@ -182,9 +182,33 @@ export function FieldTripSection({
                 >
                   <span>
                     {t.sid} {t.name} · 체험 {rangeLabel(t)}
-                    {t.deadlineDate && (
-                      <span className="ml-2 text-xs text-neutral-400">
-                        마감 {t.deadlineDate}
+                    {/* 사후보고서 마감 = 종료일 이후 10수업일(학년도를 넘으면 학년말
+                        마지막 수업일). 학사일정이 없으면 계산할 수 없음을 그대로 알린다. */}
+                    {(t.deadlineDate || !t.postReportSubmitted) && (
+                      <span
+                        className={`ml-2 text-xs ${
+                          t.postReportSubmitted ? "text-neutral-400" : "text-neutral-500"
+                        }`}
+                      >
+                        {t.deadlineDate ? (
+                          <>
+                            보고서 마감 {t.deadlineDate}
+                            {t.deadlineYearEnd && " (학년말)"}
+                            {!t.postReportSubmitted && t.remainingSchoolDays != null && (
+                              <span className="ml-1 text-neutral-400">
+                                (
+                                {t.remainingSchoolDays >= 0
+                                  ? `D-${t.remainingSchoolDays}`
+                                  : `${-t.remainingSchoolDays}일 지남`}
+                                )
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-neutral-400">
+                            보고서 마감 미정(학사일정 동기화 필요)
+                          </span>
+                        )}
                       </span>
                     )}
                     {!t.postReportSubmitted && (

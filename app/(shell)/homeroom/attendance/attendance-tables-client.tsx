@@ -349,6 +349,8 @@ export interface UnsubmittedRow extends AttendanceStudentRow {
   /** 기간 서류(결석 기간 묶음·다일 교외체험)의 마지막 날. 하루짜리면 null. */
   endDate: string | null;
   deadlineDate: string | null;
+  /** 마감 수업일째가 학년도를 넘어가 학년말 마지막 수업일로 당긴 마감인가. */
+  deadlineYearEnd: boolean;
   remainingSchoolDays: number | null;
   tier: SubmissionTier;
   /** 출처: attendance=출결 신고서(id=attendance_record), fieldTrip=교외체험 사후보고서(id=field_trip). */
@@ -390,7 +392,7 @@ export function UnsubmittedTable({ rows }: { rows: UnsubmittedRow[] }) {
         <span className={TIER_CLASS.warning}>위험</span> 2 ·{" "}
         <span className={TIER_CLASS.critical}>심각</span> 1~0 ·{" "}
         <span className={TIER_CLASS.expired}>제출불가</span> 마감 경과(미인정 전환)
-        · 마감 옆 괄호 = 남은 수업일
+        · 마감 옆 괄호 = 남은 수업일 · 학년도를 넘는 마감은 학년말 마지막 수업일
       </p>
       <table className="mt-3 w-full text-sm">
         <thead className="text-left text-neutral-400">
@@ -444,6 +446,7 @@ export function UnsubmittedTable({ rows }: { rows: UnsubmittedRow[] }) {
               </td>
               <td className="py-2 text-xs text-neutral-500">
                 {r.deadlineDate ?? "—"}
+                {r.deadlineYearEnd && <span className="ml-1">(학년말)</span>}
                 {r.remainingSchoolDays != null && (
                   <span className="ml-1 text-neutral-400">
                     ({r.remainingSchoolDays >= 0

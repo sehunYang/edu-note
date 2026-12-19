@@ -16,7 +16,12 @@ export function computeTier(
   elapsedSchoolDays: number,
   deadlineSchoolDays = 5,
 ): ReportTier {
-  const tier = submissionTier(deadlineSchoolDays - elapsedSchoolDays);
+  return computeTierFromRemaining(deadlineSchoolDays - elapsedSchoolDays);
+}
+
+/** 마감까지 남은 수업일 → 티어(expired 는 critical 로 캡). */
+export function computeTierFromRemaining(remainingSchoolDays: number): ReportTier {
+  const tier = submissionTier(remainingSchoolDays);
   return tier === "expired" ? "critical" : tier;
 }
 
